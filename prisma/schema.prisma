@@ -1,0 +1,381 @@
+// Plataforma de Simulação de Exames Aeronáuticos — modelo de domínio
+// Documentação do schema: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// Enums
+// ──────────────────────────────────────────────────────────────────────────
+
+enum Role {
+  CANDIDATE
+  ADMIN
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum OptionKey {
+  A
+  B
+  C
+  D
+}
+
+// Eixo de conteúdo do pacote
+enum PackageType {
+  COMPLETE // Todas as disciplinas da licença
+  PARTIAL // Apenas módulos/disciplinas específicos
+}
+
+enum PackageTier {
+  BASIC
+  INTERMEDIATE
+  PREMIUM
+}
+
+enum RequestStatus {
+  PENDING // Pedido criado, aguarda contacto
+  CONTACTED // Admin contactou o candidato
+  PROOF_SUBMITTED // Comprovativo enviado
+  ACTIVATED // Pagamento confirmado e acesso activado
+  REJECTED // Pedido recusado
+}
+
+enum ExamType {
+  STANDARD // Parâmetros definidos pela autoridade aeronáutica
+  SPECIAL // Parâmetros definidos pelo utilizador
+}
+
+enum SimulationStatus {
+  IN_PROGRESS
+  COMPLETED
+  EXPIRED
+}
+
+enum ExamResult {
+  PASSED
+  FAILED
+}
+
+enum MaterialType {
+  CHART // Carta aeronáutica
+  MANUAL // Manual técnico
+  TABLE // Tabela de performance
+  DOCUMENT // Documento permitido
+  OTHER
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// Utilizadores
+// ──────────────────────────────────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  phone        String?
+  passwordHash String
+  role         Role     @default(CANDIDATE)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  accesses    Access[]
+  requests    PackageRequest[]
+  simulations Simulation[]
+
+  @@index([role])
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// Hierarquia de conteúdo: Especialidade → Licença → Módulo → Disciplina → Questão
+// ──────────────────────────────────────────────────────────────────────────
+
+model Specialty {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  licenses License[]
+  requests PackageRequest[]
+}
+
+model License {
+  id          String  @id @default(cuid())
+  name        String
+  code        String // Ex: PPL, CPL, ATPL, IR
+  description String?
+  active      Boolean @default(true)
+
+  // Parâmetros do exame padrão (definidos pela autoridade aeronáutica)
+  passingScore                Int     @default(75) // Nota mínima (%)
+  standardExamQuestionCount   Int     @default(40)
+  standardExamDurationMinutes Int     @default(60)
+  penalizeWrong               Boolean @default(false)
+
+  specialtyId String
+  specialty   Specialty @relation(fields: [specialtyId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  modules  Module[]
+  packages Package[]
+  accesses Access[]
+  requests PackageRequest[]
+
+  @@unique([specialtyId, code])
+  @@index([specialtyId])
+}
+
+model Module {
+  id          String  @id @default(cuid())
+  name        String // "Módulo 1" ou nome semântico ("Hidráulica")
+  description String?
+  order       Int     @default(0)
+
+  licenseId String
+  license   License @relation(fields: [licenseId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  disciplines Discipline[]
+
+  @@index([licenseId])
+}
+
+model Discipline {
+  id          String  @id @default(cuid())
+  name        String // Teoria do Voo, Meteorologia, etc.
+  description String?
+  order       Int     @default(0)
+
+  moduleId String
+  module   Module @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  questions Question[]
+
+  // Relações com pacotes / acessos (m2m implícito) para pacotes parciais
+  packages Package[] @relation("PackageDisciplines")
+  accesses Access[]  @relation("AccessDisciplines")
+
+  @@index([moduleId])
+}
+
+model Question {
+  id              String     @id @default(cuid())
+  statement       String // Enunciado (texto)
+  explanation     String? // Justificação da resposta correcta
+  difficulty      Difficulty @default(MEDIUM)
+  correctOption   OptionKey
+  requiresMaterial Boolean   @default(false)
+
+  // Opções (texto e/ou imagem)
+  optionAText  String?
+  optionAImage String?
+  optionBText  String?
+  optionBImage String?
+  optionCText  String?
+  optionCImage String?
+  optionDText  String?
+  optionDImage String?
+
+  disciplineId String
+  discipline   Discipline @relation(fields: [disciplineId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  images              QuestionImage[]
+  materials           Material[]           @relation("QuestionMaterials")
+  simulationQuestions SimulationQuestion[]
+
+  @@index([disciplineId])
+  @@index([difficulty])
+}
+
+// Imagens do enunciado (podem ser múltiplas)
+model QuestionImage {
+  id         String   @id @default(cuid())
+  url        String
+  caption    String?
+  order      Int      @default(0)
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([questionId])
+}
+
+// Materiais permitidos durante a simulação
+model Material {
+  id          String       @id @default(cuid())
+  title       String
+  type        MaterialType @default(DOCUMENT)
+  url         String
+  description String?
+  createdAt   DateTime     @default(now())
+
+  questions Question[] @relation("QuestionMaterials")
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// Pacotes e aquisição
+// ──────────────────────────────────────────────────────────────────────────
+
+model Package {
+  id          String      @id @default(cuid())
+  name        String
+  description String?
+  tier        PackageTier @default(BASIC)
+  type        PackageType @default(COMPLETE)
+
+  price        Decimal @db.Decimal(12, 2)
+  currency     String  @default("AOA")
+  validityDays Int     @default(30)
+
+  // Diferenciação Básico/Intermédio/Premium
+  maxSimulationsPerDiscipline Int? // null = ilimitado
+  detailedFeedback            Boolean @default(false)
+  advancedHistory             Boolean @default(false)
+
+  active Boolean @default(true)
+
+  licenseId String
+  license   License @relation(fields: [licenseId], references: [id], onDelete: Cascade)
+
+  // Disciplinas incluídas (apenas para pacotes PARTIAL)
+  disciplines Discipline[] @relation("PackageDisciplines")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  requests PackageRequest[]
+  accesses Access[]
+
+  @@index([licenseId])
+}
+
+model PackageRequest {
+  id       String        @id @default(cuid())
+  status   RequestStatus @default(PENDING)
+  fullName String
+  email    String
+  phone    String
+  message  String?
+  proofUrl String? // Comprovativo de pagamento
+
+  userId String?
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  specialtyId String?
+  specialty   Specialty? @relation(fields: [specialtyId], references: [id], onDelete: SetNull)
+
+  licenseId String?
+  license   License? @relation(fields: [licenseId], references: [id], onDelete: SetNull)
+
+  packageId String?
+  package   Package? @relation(fields: [packageId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([userId])
+}
+
+// Acesso activo de um utilizador (intersecção: conteúdo × tempo × perfil)
+model Access {
+  id        String   @id @default(cuid())
+  token     String   @unique @default(cuid()) // Token lógico interno (invisível ao utilizador)
+  active    Boolean  @default(true)
+  startDate DateTime @default(now())
+  endDate   DateTime
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  licenseId String
+  license   License @relation(fields: [licenseId], references: [id], onDelete: Cascade)
+
+  packageId String?
+  package   Package? @relation(fields: [packageId], references: [id], onDelete: SetNull)
+
+  // Disciplinas autorizadas. Vazio + pacote COMPLETE => todas as disciplinas da licença.
+  disciplines Discipline[] @relation("AccessDisciplines")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  simulations Simulation[]
+
+  @@index([userId])
+  @@index([active, endDate])
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// Simulador de exames
+// ──────────────────────────────────────────────────────────────────────────
+
+model Simulation {
+  id     String           @id @default(cuid())
+  type   ExamType         @default(STANDARD)
+  status SimulationStatus @default(IN_PROGRESS)
+
+  totalQuestions  Int
+  durationMinutes Int
+  startedAt       DateTime  @default(now())
+  finishedAt      DateTime?
+  timeUsedSeconds Int?
+
+  score        Float?
+  correctCount Int?
+  wrongCount   Int?
+  result       ExamResult?
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  accessId String?
+  access   Access? @relation(fields: [accessId], references: [id], onDelete: SetNull)
+
+  licenseId String?
+
+  questions SimulationQuestion[]
+
+  @@index([userId])
+  @@index([status])
+}
+
+model SimulationQuestion {
+  id             String     @id @default(cuid())
+  order          Int        @default(0)
+  selectedOption OptionKey?
+  correct        Boolean?
+
+  simulationId String
+  simulation   Simulation @relation(fields: [simulationId], references: [id], onDelete: Cascade)
+
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([simulationId, questionId])
+  @@index([simulationId])
+}
