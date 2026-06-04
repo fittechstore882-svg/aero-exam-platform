@@ -37,7 +37,15 @@ export default async function DashboardPage() {
       <PageHeader
         title={`Olá, ${user.name.split(" ")[0]}`}
         description="A sua área pessoal de estudo e simulação."
-        action={<LinkButton href="/#planos" variant="secondary">Ver planos</LinkButton>}
+        action={
+          isActive ? (
+            <LinkButton href="/dashboard/simulador">Iniciar simulação</LinkButton>
+          ) : (
+            <LinkButton href="/#planos" variant="secondary">
+              Ver planos
+            </LinkButton>
+          )
+        }
       />
 
       {/* Estado da conta */}
@@ -56,7 +64,11 @@ export default async function DashboardPage() {
               </span>
             </div>
           </div>
-          {!isActive && <LinkButton href="/#planos">Solicitar pacote</LinkButton>}
+          {isActive ? (
+            <LinkButton href="/dashboard/simulador">Simulador</LinkButton>
+          ) : (
+            <LinkButton href="/#planos">Solicitar pacote</LinkButton>
+          )}
         </div>
       </Card>
 
@@ -99,12 +111,21 @@ export default async function DashboardPage() {
         </h2>
         {simulations.length === 0 ? (
           <EmptyState>
-            Ainda não realizou simulações. O simulador estará disponível em breve.
+            Ainda não realizou simulações.{" "}
+            {isActive && (
+              <Link href="/dashboard/simulador" className="text-sky-600 hover:underline">
+                Iniciar a primeira
+              </Link>
+            )}
           </EmptyState>
         ) : (
           <Card className="divide-y divide-slate-100">
             {simulations.map((sim) => (
-              <div key={sim.id} className="flex items-center justify-between p-4">
+              <Link
+                key={sim.id}
+                href={`/dashboard/simulador/${sim.id}/resultado`}
+                className="flex items-center justify-between p-4 transition hover:bg-slate-50"
+              >
                 <div>
                   <p className="text-sm font-medium text-slate-900">
                     {formatDate(sim.startedAt)}
@@ -116,7 +137,7 @@ export default async function DashboardPage() {
                 <Badge color={sim.result === "PASSED" ? "green" : "red"}>
                   {sim.score?.toFixed(0)}%
                 </Badge>
-              </div>
+              </Link>
             ))}
           </Card>
         )}
