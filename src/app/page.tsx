@@ -1,65 +1,168 @@
-import Image from "next/image";
+import Link from "next/link";
+import { prisma } from "@/lib/prisma";
+import { SiteHeader } from "@/components/site-header";
+import { Badge, Card, LinkButton } from "@/components/ui";
+import { formatCurrency } from "@/lib/format";
+import {
+  PACKAGE_TIER_LABELS,
+  PACKAGE_TYPE_LABELS,
+} from "@/lib/constants";
 
-export default function Home() {
+const tierColor: Record<string, "slate" | "sky" | "violet"> = {
+  BASIC: "slate",
+  INTERMEDIATE: "sky",
+  PREMIUM: "violet",
+};
+
+const steps = [
+  { n: 1, t: "Crie a sua conta", d: "Registo gratuito em segundos." },
+  { n: 2, t: "Solicite um pacote", d: "Escolha a licença e o pacote pretendido." },
+  { n: 3, t: "Efectue o pagamento", d: "Transferência, depósito ou Multicaixa Express." },
+  { n: 4, t: "Acesso activado", d: "O administrador confirma e liberta o acesso." },
+];
+
+export default async function HomePage() {
+  const packages = await prisma.package.findMany({
+    where: { active: true, license: { active: true } },
+    include: {
+      license: { include: { specialty: true } },
+      _count: { select: { disciplines: true } },
+    },
+    orderBy: [{ tier: "asc" }, { price: "asc" }],
+  });
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <>
+      <SiteHeader />
+
+      <main className="flex-1">
+        {/* Hero */}
+        <section className="bg-gradient-to-b from-sky-50 to-slate-50">
+          <div className="mx-auto max-w-6xl px-4 py-20 text-center">
+            <Badge color="sky">Exames teóricos aeronáuticos</Badge>
+            <h1 className="mx-auto mt-4 max-w-3xl text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl">
+              Prepare-se para o seu exame aeronáutico com simulações realistas
+            </h1>
+            <p className="mx-auto mt-4 max-w-2xl text-lg text-slate-600">
+              Simule exames teóricos para licenças e qualificações — PPL, CPL, ATPL,
+              IR e Type Rating — com questões reais, materiais permitidos e relatórios
+              de desempenho detalhados.
+            </p>
+            <div className="mt-8 flex flex-wrap justify-center gap-3">
+              <LinkButton href="/register">Começar agora</LinkButton>
+              <LinkButton href="#planos" variant="secondary">
+                Ver planos
+              </LinkButton>
+            </div>
+          </div>
+        </section>
+
+        {/* Como funciona */}
+        <section className="mx-auto max-w-6xl px-4 py-16">
+          <h2 className="text-center text-2xl font-bold text-slate-900">
+            Como funciona
+          </h2>
+          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {steps.map((s) => (
+              <Card key={s.n} className="p-6">
+                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-sky-100 text-lg font-bold text-sky-700">
+                  {s.n}
+                </div>
+                <h3 className="mt-4 font-semibold text-slate-900">{s.t}</h3>
+                <p className="mt-1 text-sm text-slate-500">{s.d}</p>
+              </Card>
+            ))}
+          </div>
+        </section>
+
+        {/* Planos */}
+        <section id="planos" className="bg-white py-16">
+          <div className="mx-auto max-w-6xl px-4">
+            <h2 className="text-center text-2xl font-bold text-slate-900">
+              Planos disponíveis
+            </h2>
+            <p className="mx-auto mt-2 max-w-2xl text-center text-sm text-slate-500">
+              Escolha o pacote adequado ao seu perfil. O acesso é activado após
+              confirmação do pagamento.
+            </p>
+
+            {packages.length === 0 ? (
+              <div className="mx-auto mt-10 max-w-md rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-sm text-slate-500">
+                Ainda não há pacotes publicados. Volte em breve.
+              </div>
+            ) : (
+              <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                {packages.map((pkg) => (
+                  <Card key={pkg.id} className="flex flex-col p-6">
+                    <div className="flex items-center justify-between">
+                      <Badge color={tierColor[pkg.tier] ?? "slate"}>
+                        {PACKAGE_TIER_LABELS[pkg.tier]}
+                      </Badge>
+                      <span className="text-xs text-slate-400">
+                        {PACKAGE_TYPE_LABELS[pkg.type]}
+                      </span>
+                    </div>
+                    <h3 className="mt-3 text-lg font-semibold text-slate-900">
+                      {pkg.name}
+                    </h3>
+                    <p className="text-sm text-slate-500">
+                      {pkg.license.specialty.name} · {pkg.license.code}
+                    </p>
+                    {pkg.description && (
+                      <p className="mt-2 text-sm text-slate-600">{pkg.description}</p>
+                    )}
+
+                    <div className="mt-4 text-3xl font-bold text-slate-900">
+                      {formatCurrency(pkg.price.toString(), pkg.currency)}
+                    </div>
+                    <p className="text-sm text-slate-500">
+                      Validade: {pkg.validityDays} dias
+                    </p>
+
+                    <ul className="mt-4 space-y-2 text-sm text-slate-600">
+                      <li>
+                        ✓{" "}
+                        {pkg.type === "COMPLETE"
+                          ? "Todas as disciplinas da licença"
+                          : `${pkg._count.disciplines} disciplina(s) incluída(s)`}
+                      </li>
+                      <li>
+                        ✓{" "}
+                        {pkg.maxSimulationsPerDiscipline
+                          ? `${pkg.maxSimulationsPerDiscipline} simulações por disciplina`
+                          : "Simulações ilimitadas"}
+                      </li>
+                      <li className={pkg.detailedFeedback ? "" : "text-slate-300 line-through"}>
+                        {pkg.detailedFeedback ? "✓" : "✕"} Feedback detalhado
+                      </li>
+                      <li className={pkg.advancedHistory ? "" : "text-slate-300 line-through"}>
+                        {pkg.advancedHistory ? "✓" : "✕"} Histórico avançado
+                      </li>
+                    </ul>
+
+                    <div className="mt-6">
+                      <LinkButton href={`/solicitar/${pkg.id}`} className="w-full">
+                        Solicitar pacote
+                      </LinkButton>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      </main>
+
+      <footer className="border-t border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-6 text-sm text-slate-500 sm:flex-row">
+          <p>© {new Date().getFullYear()} AeroExam. Todos os direitos reservados.</p>
+          <p>
+            <Link href="/login" className="hover:text-slate-900">
+              Área do candidato
+            </Link>
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+      </footer>
+    </>
   );
 }

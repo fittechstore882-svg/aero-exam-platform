@@ -1,36 +1,96 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# AeroExam — Plataforma de Simulação de Exames Aeronáuticos
 
-## Getting Started
+Plataforma web de simulação de exames teóricos aeronáuticos para candidatos a
+licenças (PPL, CPL, ATPL, IR) e qualificações tipo (Type Rating).
 
-First, run the development server:
+O acesso de cada utilizador é a **intersecção de três factores**: o que pagou
+(disciplinas/módulos) × por quanto tempo pagou (validade) × o perfil aeronáutico
+(especialidade e licença).
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Stack
+
+| Camada | Tecnologia |
+|--------|------------|
+| Frontend + Backend | Next.js 16 (App Router) + React 19 |
+| Estilos | Tailwind CSS v4 |
+| Base de dados | PostgreSQL |
+| ORM | Prisma 7 (gerador `prisma-client` + adaptador `@prisma/adapter-pg`) |
+| Autenticação | JWT em cookie httpOnly (`jose` + `bcryptjs`) |
+| Validação | Zod |
+
+## Hierarquia de conteúdo
+
+```
+Especialidade → Licença/Qualificação → Módulo → Disciplina → Questão
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Pré-requisitos
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- Node.js 22+
+- PostgreSQL (local ou Docker)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Configuração local
 
-## Learn More
+```bash
+# 1. Instalar dependências (gera o Prisma Client via postinstall)
+npm install
 
-To learn more about Next.js, take a look at the following resources:
+# 2. Iniciar PostgreSQL (exemplo com Docker)
+docker run -d --name aero-pg \
+  -e POSTGRES_USER=aero -e POSTGRES_PASSWORD=aero -e POSTGRES_DB=aero \
+  -p 5432:5432 postgres:16
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+# 3. Variáveis de ambiente
+cp .env.example .env   # ajuste DATABASE_URL e AUTH_SECRET
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+# 4. Aplicar migrações e popular dados de exemplo
+npm run db:deploy
+npm run db:seed
 
-## Deploy on Vercel
+# 5. Arrancar em desenvolvimento
+npm run dev
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+A app fica disponível em http://localhost:3000.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### Contas de demonstração (via seed)
+
+| Papel | Email | Palavra-passe |
+|-------|-------|---------------|
+| Administrador | `admin@aeroexam.ao` | `admin123` |
+| Candidato | `candidato@aeroexam.ao` | `candidato123` |
+
+## Scripts
+
+| Script | Descrição |
+|--------|-----------|
+| `npm run dev` | Servidor de desenvolvimento |
+| `npm run build` | `prisma generate` + build de produção |
+| `npm run start` | Servidor de produção |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | Verificação de tipos (`tsc --noEmit`) |
+| `npm run db:migrate` | Criar/aplicar migrações (dev) |
+| `npm run db:deploy` | Aplicar migrações (produção) |
+| `npm run db:seed` | Popular dados de exemplo |
+| `npm run db:reset` | Repor a base de dados |
+
+## Variáveis de ambiente
+
+| Variável | Descrição |
+|----------|-----------|
+| `DATABASE_URL` | String de ligação PostgreSQL |
+| `AUTH_SECRET` | Segredo para assinar os tokens de sessão (`openssl rand -hex 32`) |
+
+## Estado do desenvolvimento
+
+Este repositório implementa a **Fase 1 (fundação)** descrita no documento técnico:
+
+- [x] Autenticação e gestão de utilizadores (papéis Candidato/Administrador)
+- [x] Estados do utilizador (Passivo/Activo) através do motor de acessos
+- [x] Painel administrativo com gestão de especialidades, licenças, módulos,
+      disciplinas, questões e pacotes
+- [x] Fluxo de pedido de pacote e activação manual de acesso pelo administrador
+- [x] Landing page com planos e área do candidato
+- [ ] **Fase 2** — Simulador de exames (padrão e especial) e cálculo de notas
+- [ ] **Fase 3** — Histórico, analytics, recomendações e materiais permitidos
+- [ ] **Fase 4** — Upload de imagens, protecção de imagens, relatórios e testes
